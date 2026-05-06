@@ -50,6 +50,7 @@ object MergeCrashData extends App{
         )
     })
 
+    // filter crash data example - which crashes are alcohol related? 
     val alcoholCrashes = selectedCrashData.filter(selectedCrashData("alcohol") === "Yes")
 
     // how many people were injured in each year, in each geography in a drug-related car accident?
@@ -58,9 +59,29 @@ object MergeCrashData extends App{
         .agg(sum("personsInjured"))
         .sort("year","geography")
     
-    // for each geography and in each year, compare ED overdose visit rates to the number of persons injured in a drug related car accident
-    val crashODs = selectedOdData.join(drugCrashInjury, Seq("geography", "year"))
+    // for each geography and in each year, compare ED overdose visit rates to the number of persons injured in a Stimulant drug related car accident
+    // Note the === 
+    // Note that $ below is a shorthand for "column" useful because
+    val crashODs = selectedOdData.join(drugCrashInjury, Seq("geography", "year")).filter($"drugType" === "Stimulant")
+    // we can rename the calculated column:
+    val crashODsql = crashODs.withColumnRenamed("sum(personsInjured)", "totalInjuries")
+    // if we have imported org.apache.spark.sql.functions._ then we could also do the renaming like so:
+    // val crashODsql = crashODs.select(col("year"), col("geography"), col("sum(personsInjured)").as("totalInjuries"))
 
+    // you may prefer doing all of this with SQL SELECT statements. That's the key strength of this API - it uses HiveQL 
+    // note that this is not exactly what I've done above - i.e. you'll get slightly different results, so please use with care
+    val crashTable = selectedCrashData.createOrReplaceGlobalTempView("crash_table")
+    val odTable = selectedOdData.createOrReplaceGlobalTempView("od_table")
+    
+    val crashInjuries = spark.sql(
+        "SELECT * FROM (" +
+        "SELECT year, geography, SUM(personsInjured) AS totalInjuries" +
+        "FROM global_temp.crash_table " +
+        "GROUP BY year, geography" +
+        ") JOIN global_temp.od_table USING (year, geography) " +
+        "WHERE drugType = \"Stimulant\"" +
+        "ORDER BY (year, geography)"
+    )
     // write the reuslts to disk
     crashODs.write.csv(args(2))
 }
