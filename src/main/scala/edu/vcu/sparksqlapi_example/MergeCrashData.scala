@@ -69,14 +69,15 @@ object MergeCrashData extends App{
     // val crashODsql = crashODs.select(col("year"), col("geography"), col("sum(personsInjured)").as("totalInjuries"))
 
     // you may prefer doing all of this with SQL SELECT statements. That's the key strength of this API - it uses HiveQL 
-    // note that this is not exactly what I've done above - i.e. you'll get slightly different results, so please use with care
-    val crashTable = selectedCrashData.createOrReplaceGlobalTempView("crash_table")
-    val odTable = selectedOdData.createOrReplaceGlobalTempView("od_table")
-    
+    // note that below is exactly equivalent to what I've done above - but this depends on the the schema work we did on the loaded data
+    selectedCrashData.createOrReplaceGlobalTempView("crash_table")
+    selectedOdData.createOrReplaceGlobalTempView("od_table")
+    // be very careful with spaces... string conctatenation does not automatically add spaces between joined strings
     val crashInjuries = spark.sql(
         "SELECT * FROM (" +
-        "SELECT year, geography, SUM(personsInjured) AS totalInjuries" +
+        "SELECT year, geography, SUM(personsInjured) AS totalInjuries " +
         "FROM global_temp.crash_table " +
+        "WHERE drugs = \"Yes\" " +
         "GROUP BY year, geography" +
         ") JOIN global_temp.od_table USING (year, geography) " +
         "WHERE drugType = \"Stimulant\"" +
